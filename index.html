@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.json">
+<title>اختبار التآكل وطرق الحماية</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f4f6;color:#111827;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif}
+.wrap{max-width:720px;margin:auto;padding:18px 14px 35px}.card{background:white;border-radius:20px;padding:22px;box-shadow:0 5px 24px #00000012;margin-top:15px}
+h1{font-size:27px;text-align:center;margin:10px 0 8px}.sub{text-align:center;color:#6b7280;margin-bottom:22px}
+label{display:block;font-weight:700;margin:14px 0 7px}select,input{width:100%;padding:13px;border:1px solid #d1d5db;border-radius:12px;font-size:16px;background:white}
+button{width:100%;border:0;border-radius:13px;padding:14px;font-size:17px;font-weight:700;margin-top:14px;background:#111827;color:white}
+button.secondary{background:#e5e7eb;color:#111827}.top{display:flex;justify-content:space-between;gap:8px;font-weight:700;color:#374151}.q{font-size:21px;font-weight:800;line-height:1.55;margin:25px 0 20px}
+.option{display:block;width:100%;text-align:right;background:#fff;color:#111827;border:1px solid #d1d5db;font-weight:500;margin:10px 0;padding:15px;border-radius:14px}
+.option.selected{border:2px solid #111827;background:#f3f4f6}.result{text-align:center}.score{font-size:42px;font-weight:900;margin:20px}.wrong{text-align:right;background:#f9fafb;border-radius:12px;padding:12px;margin:10px 0;line-height:1.5}.hidden{display:none}.timer{font-variant-numeric:tabular-nums}.small{font-size:13px;color:#6b7280;text-align:center;margin-top:15px}
+</style></head>
+<body><div class="wrap" id="app"></div>
+<script>
+let BANK=[], pool=[], idx=0, score=0, mode="training", selected=-1, remaining=0, timer=null, answers=[];
+const $=id=>document.getElementById(id);
+async function init(){BANK=await (await fetch("questions.json")).json(); home();}
+function home(){
+document.title="اختبار التآكل وطرق الحماية";
+$("app").innerHTML=`<div class="card"><h1>اختبار التآكل وطرق الحماية</h1>
+<div class="sub">${BANK.length} سؤال من بنك المقرر</div>
+<label>عدد الأسئلة</label><input id="n" type="number" min="5" max="${BANK.length}" value="20">
+<label>القسم</label><select id="ch"><option>كل المقرر</option><option>الفصل 1</option><option>الفصل 2</option><option>الفصل 3</option><option>الفصل 4</option><option>مراقبة التآكل</option></select>
+<label>الوضع</label><select id="mode"><option value="training">تدريب — تصحيح فوري</option><option value="exam">امتحان — النتيجة بالنهاية</option></select>
+<label>المؤقت</label><select id="time"><option value="0">بدون مؤقت</option><option value="600">10 دقائق</option><option value="1200">20 دقيقة</option><option value="1800">30 دقيقة</option></select>
+<button onclick="start()">ابدأ الاختبار</button>
+<div class="small">يمكنك من Safari اختيار "إضافة إلى الشاشة الرئيسية" ليظهر كتطبيق.</div></div>`}
+function start(){
+let n=Math.max(5,Math.min(BANK.length,parseInt($("n").value)||20)), ch=$("ch").value;
+let c=ch==="كل المقرر"?BANK:BANK.filter(x=>x.chapter===ch); if(!c.length)c=BANK;
+pool=[...c].sort(()=>Math.random()-.5).slice(0,n); mode=$("mode").value; remaining=parseInt($("time").value); score=0;idx=0;answers=[];
+if(timer)clearInterval(timer); if(remaining)timer=setInterval(()=>{remaining--;renderTimer();if(remaining<=0){clearInterval(timer);finish()}},1000); render();
+}
+function renderTimer(){let t=$("timer");if(t)t.textContent=`${Math.floor(remaining/60).toString().padStart(2,"0")}:${(remaining%60).toString().padStart(2,"0")}`}
+function render(){
+let q=pool[idx], opts=q.a.map((x,i)=>({x,i})).sort(()=>Math.random()-.5);
+$("app").innerHTML=`<div class="card"><div class="top"><span>السؤال ${idx+1} / ${pool.length}</span><span class="timer" id="timer"></span></div>
+<div class="q">${esc(q.q)}</div><div id="opts"></div>
+<button onclick="submit()"> ${idx===pool.length-1?"إنهاء":"التالي"} </button>
+<button class="secondary" onclick="home()">خروج</button></div>`;
+renderTimer(); window.currentMap=opts.map(o=>o.i);
+opts.forEach((o,d)=>{let b=document.createElement("button");b.className="option";b.textContent=o.x;b.onclick=()=>{selected=d;document.querySelectorAll(".option").forEach(x=>x.classList.remove("selected"));b.classList.add("selected")};$("opts").appendChild(b)});
+selected=-1;
+}
+function submit(){
+if(selected<0){alert("اختر إجابة أولاً");return}
+let q=pool[idx], orig=window.currentMap[selected], correct=orig===q.correct;
+answers.push({q:q.q,correct,answer:q.a[q.correct]});if(correct)score++;
+if(mode==="training") alert(correct?"صحيح ✓":"خطأ ✗\n\nالإجابة الصحيحة: "+q.a[q.correct]);
+idx++;if(idx>=pool.length)finish();else render();
+}
+function finish(){
+if(timer)clearInterval(timer);let pct=score/pool.length*100, wrong=answers.filter(x=>!x.correct);
+let list=wrong.map((x,i)=>`<div class="wrong"><b>${i+1}. ${esc(x.q)}</b><br>الصحيح: ${esc(x.answer)}</div>`).join("");
+$("app").innerHTML=`<div class="card result"><h1>انتهى الاختبار</h1><div class="score">${score} / ${pool.length}</div><div>${pct.toFixed(1)}%</div><p>${pct>=90?"ممتاز":pct>=80?"جيد جداً":pct>=60?"جيد":"يحتاج مراجعة"}</p>
+${wrong.length?`<h3>الأسئلة التي أخطأت فيها</h3>${list}`:"<p>مبروك! ما أخطأت بأي سؤال 🎉</p>"}
+<button onclick="home()">اختبار جديد</button></div>`;
+}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js'); init();
+</script></body></html>
